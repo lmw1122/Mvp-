@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆小助手 · MVP</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --card: #ffffff; --line: #e5e8ef; --text: #1f2430; --muted: #6b7280;
+    --accent: #3b6cf6; --accent-soft: #e8eefe; --ok: #16a34a; --ok-soft: #e7f7ec;
+    --bad: #dc2626; --bad-soft: #fdecec; --warn: #d97706; --warn-soft: #fff5e0;
+    --grey: #9ca3af; --grey-soft: #f1f2f4;
+    --radius: 12px; --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
+  button, input, select { font: inherit; }
+  .topbar {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .brand { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .brand .sub { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .controls { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .controls label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  select, input[type=text] {
+    padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text);
+  }
+  .badge {
+    padding: 2px 10px; border-radius: 999px; font-size: 12px; background: var(--grey-soft); color: var(--muted);
+  }
+  .badge.llm { background: var(--accent-soft); color: var(--accent); }
+  .btn {
+    padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--text);
+    cursor: pointer; transition: background .15s, border-color .15s, opacity .15s;
+  }
+  .btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--bad); }
+  .btn.danger:hover { background: var(--bad-soft); border-color: var(--bad); }
+  .btn.small { padding: 2px 10px; font-size: 12px; }
+  .btn.link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .grid {
+    display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px;
+    align-items: start;
+  }
+  .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card > h2 {
+    margin: 0; padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card > h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: auto; }
+
+  /* 对话区 */
+  #messages { padding: 16px; max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .bubble { max-width: 85%; padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }
+  .bubble.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble.assistant { align-self: flex-start; background: var(--grey-soft); border-bottom-left-radius: 4px; }
+  .bubble.error { background: var(--bad-soft); color: var(--bad); }
+  .bubble .who { font-size: 11px; color: var(--muted); margin-bottom: 2px; display: block; }
+  .bubble.user .who { color: rgba(255,255,255,.75); }
+
+  .pending-card {
+    margin: 0 16px 12px; padding: 12px 14px; border-radius: 12px; background: var(--warn-soft);
+    border: 1px solid #f5d58a; display: flex; flex-direction: column; gap: 10px;
+  }
+  .pending-card.done { background: var(--ok-soft); border-color: #b7e4c3; }
+  .pending-card.cancelled { background: var(--grey-soft); border-color: var(--line); }
+  #demo-bar { margin: 12px 16px 0; padding: 12px 14px; border: 1px solid #c9d8f5; background: var(--accent-soft); border-radius: var(--radius); }
+  #demo-bar .muted { margin: 4px 0 10px; }
+  .pending-title { font-weight: 600; }
+  .pending-card.cancelled .pending-title { color: var(--muted); }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; }
+  .kv .k { color: var(--muted); }
+  .email-body { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  .option-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn.option { background: #fff; }
+  .simulate { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--warn); cursor: pointer; }
+
+  .quick { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 8px; }
+  .quick .btn { font-size: 12px; color: var(--muted); }
+  .chat-form { display: flex; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+  .chat-form input { flex: 1; }
+
+  /* IR 区 */
+  #ir-box { padding: 12px 16px 16px; }
+  #ir-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  pre#ir {
+    margin: 0; padding: 12px; background: #0f172a; color: #e2e8f0; border-radius: 10px; font-size: 12px;
+    line-height: 1.55; overflow: auto; max-height: 320px; font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+  }
+  pre#ir .k { color: #7dd3fc; } pre#ir .s { color: #86efac; } pre#ir .n { color: #fca5a5; }
+  .exec-list { margin-top: 10px; font-size: 13px; }
+  .exec-list .row { display: flex; gap: 8px; padding: 4px 0; border-top: 1px dashed var(--line); }
+  .exec-list .row:first-child { border-top: none; }
+
+  /* 记忆区 */
+  .recall { display: flex; gap: 8px; padding: 12px 16px; }
+  .recall input { flex: 1; }
+  #recall-result { padding: 0 16px 8px; font-size: 13px; }
+  #recall-result .item { padding: 4px 8px; margin: 4px 0; background: var(--ok-soft); border-radius: 6px; }
+  #memories { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; }
+  .memory-group { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .memory-group-head {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fafbfd;
+    font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line);
+  }
+  .memory-group-head .btn { margin-left: auto; }
+  .memory-item { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .memory-item:last-child { border-bottom: none; }
+  .memory-item.invalid .memory-content { color: var(--muted); text-decoration: line-through; }
+  .memory-content { font-size: 13px; }
+  .memory-meta { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; font-size: 12px; }
+  .tag { padding: 0 8px; border-radius: 999px; background: var(--grey-soft); color: var(--muted); }
+  .tag.ok { background: var(--ok-soft); color: var(--ok); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+  .tag.kind { background: var(--accent-soft); color: var(--accent); }
+  .tag.topic { background: #f3e8ff; color: #7e22ce; }
+  .muted { color: var(--muted); }
+
+  /* Trace 区 */
+  #traces { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow-y: auto; }
+  details.trace { border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  details.trace[open] { box-shadow: var(--shadow); }
+  summary { cursor: pointer; padding: 8px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.error { background: var(--bad); }
+  .trace-id { font-family: Consolas, Menlo, monospace; font-size: 12px; color: var(--accent); }
+  .trace-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .trace-meta { font-size: 12px; color: var(--muted); }
+  .step-flow { padding: 4px 12px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+  .step-chip { padding: 1px 8px; border-radius: 6px; background: var(--grey-soft); color: var(--text); font-family: Consolas, Menlo, monospace; }
+  .step-chip.error { background: var(--bad-soft); color: var(--bad); }
+  .step-chip.write { background: var(--ok-soft); color: var(--ok); }
+  table.spans { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0 4px; }
+  table.spans th, table.spans td { text-align: left; padding: 5px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  table.spans th { color: var(--muted); font-weight: 500; }
+  table.spans td code { font-family: Consolas, Menlo, monospace; }
+  table.spans tr.error td { background: #fff7f7; }
+  table.spans td.err { color: var(--bad); }
+  .empty { color: var(--muted); padding: 12px; text-align: center; font-size: 13px; }
+
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } #messages { max-height: 40vh; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🧠 记忆小助手 <span class="sub">MVP · 记忆受控 / 任务可靠执行 / 全程可追溯</span></div>
+  <div class="controls">
+    <label>账号
+      <select id="account"><option value="A">A · 默认账号</option><option value="B">B · 工作账号</option></select>
+    </label>
+    <label>会话 <input type="text" id="session" value="demo" style="width:90px"></label>
+    <span class="badge" id="mode">规则兜底</span>
+    <button class="btn" id="demo-btn" title="分步执行场景 1 → 2 → 3，每步点「下一步」继续">▶ 分步演示</button>
+    <button class="btn danger" id="reset-btn">重置演示数据</button>
+  </div>
+</header>
+
+<main class="grid">
+  <div class="col">
+    <section class="card">
+      <h2>💬 对话 <span class="hint">自然语言 → IR → 澄清 → 预览确认 → 执行</span></h2>
+      <div id="demo-bar" hidden></div>
+      <div id="messages"></div>
+      <div id="pending"></div>
+      <div class="quick">
+        <button class="btn" data-q="明天下午三点和张伟开项目会，在上地联想大厦">① 创建待办（同名澄清）</button>
+        <button class="btn" data-q="给张伟发邮件，说明天会议改到 4 点">② 邮件草稿（失败重试）</button>
+        <button class="btn" data-q="以后我不吃辣">③ 偏好纠正</button>
+        <button class="btn" data-q="删掉上周三复盘会的来源">④ 撤销来源（对话）</button>
+      </div>
+      <form class="chat-form" id="chat-form">
+        <input type="text" id="input" placeholder="例如：明天下午三点和张伟开项目会，在上地联想大厦" autocomplete="off">
+        <button class="btn primary" type="submit" id="send-btn">发送</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>🧩 IR · 任务中间表示 <span class="hint">确认前的执行记录</span></h2>
+      <div id="ir-box">
+        <div id="ir-chips"></div>
+        <pre id="ir">（发送消息后显示）</pre>
+        <div class="exec-list" id="exec-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card">
+      <h2>📚 记忆 <span class="hint" id="mem-count"></span></h2>
+      <form class="recall" id="recall-form">
+        <input type="text" id="recall-q" placeholder="召回测试：如 辣 / 复盘 / 高铁">
+        <button class="btn" type="submit">搜索</button>
+      </form>
+      <div id="recall-result"></div>
+      <div id="memories"></div>
+    </section>
+
+    <section class="card">
+      <h2>🧭 Trace 时间线 <span class="hint">每条消息一个 trace_id · <a href="#" id="export-btn" class="muted">导出 JSON</a></span></h2>
+      <div id="traces"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const app = { account: 'A', session: 'demo', pending: null, state: null, lastIr: null, lastAction: null, busy: false };
+const WRITE_STEPS = new Set(['execute', 'memory_write', 'memory_invalidate']);
+
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (iso) => iso ? iso.replace('T', ' ').slice(0, 16) : '-';
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
+  return data;
+}
+
+// ---------- 状态加载与渲染 ----------
+async function loadState() {
+  app.account = $('account').value;
+  app.session = $('session').value.trim() || 'demo';
+  const state = await api(`/api/state?account_id=${encodeURIComponent(app.account)}&session_id=${encodeURIComponent(app.session)}`);
+  app.state = state;
+  app.pending = state.pending;
+  renderAccounts(state.accounts);
+  renderChat(state);
+  renderExecList(state);
+  renderMemories(state);
+  renderTraces(state.traces);
+}
+
+function renderAccounts(accounts) {
+  const select = $('account');
+  const current = select.value;
+  select.innerHTML = accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.id)} · ${esc(a.name)}</option>`).join('');
+  if (accounts.some((a) => a.id === current)) select.value = current;
+}
+
+function bubble(role, text) {
+  const div = document.createElement('div');
+  div.className = `bubble ${role}`;
+  div.innerHTML = `<span class="who">${role === 'user' ? '我' : '记忆小助手'}</span><span class="bubble-text"></span>`;
+  div.querySelector('.bubble-text').textContent = text;
+  return div;
+}
+
+function renderChat(state) {
+  const list = $('messages');
+  list.innerHTML = '';
+  for (const message of state.messages) list.append(bubble(message.role, message.content));
+  const box = $('pending');
+  box.innerHTML = '';
+  if (app.pending) box.append(pendingCard(app.pending));
+  else if (app.lastAction) box.append(doneCard(app.lastAction));
+  list.scrollTop = list.scrollHeight;
+}
+
+function pendingCard(pending) {
+  const card = document.createElement('div');
+  card.className = 'pending-card';
+  if (pending.status === 'needs_clarification') {
+    card.innerHTML = `<div class="pending-title">🔎 需要澄清：请选择联系人</div>`;
+    const row = document.createElement('div');
+    row.className = 'option-row';
+    for (const option of pending.options || []) {
+      const button = document.createElement('button');
+      button.className = 'btn option';
+      button.textContent = option.email ? `${option.label} · ${option.email}` : option.label;
+      button.onclick = () => chooseOption(pending.id, option.contact_id);
+      row.append(button);
+    }
+    card.append(row);
+    return card;
+  }
+  const preview = pending.preview || {};
+  const title = { email: '邮件草稿', invalidate_source: '撤销来源' }[preview.type] || '待办';
+  card.innerHTML = `<div class="pending-title">📝 请确认${title}</div>${previewHtml(preview)}`;
+  if (preview.type === 'email') {
+    const label = document.createElement('label');
+    label.className = 'simulate';
+    label.innerHTML = `<input type="checkbox" id="simulate-failure"> 模拟发送失败一次（演示自动重试）`;
+    card.append(label);
+  }
+  const row = document.createElement('div');
+  row.className = 'option-row';
+  const ok = document.createElement('button');
+  ok.className = 'btn primary'; ok.textContent = '✅ 确认'; ok.onclick = () => decide(pending.id, 'confirm');
+  const no = document.createElement('button');
+  no.className = 'btn'; no.textContent = '❌ 取消'; no.onclick = () => decide(pending.id, 'cancel');
+  row.append(ok, no);
+  card.append(row);
+  return card;
+}
+
+function previewHtml(preview) {
+  if (preview.type === 'invalidate_source') {
+    return `<div class="kv">
+      <span class="k">来源</span><span>${esc(preview.source_type)} · <code>${esc(preview.source_ref)}</code></span>
+      <span class="k">将失效</span><span>${preview.count} 条有效记忆（status → invalid，reason=source_deleted，历史行保留）</span>
+    </div>
+    <div class="email-body">${(preview.contents || []).map((c) => `· ${esc(c)}`).join('\n')}</div>`;
+  }
+  if (preview.type === 'todo') {
+    return `<div class="kv">
+      <span class="k">标题</span><span>${esc(preview.title)}</span>
+      <span class="k">时间</span><span>${esc(fmt(preview.time))}（${esc(preview.time_raw)}）</span>
+      <span class="k">参与人</span><span>${esc(preview.participants || '无')}</span>
+      <span class="k">地点</span><span>${esc(preview.location || '未指定')}</span>
+      <span class="k">权限范围</span><span>${esc(preview.auth_scope)}</span>
+    </div>`;
+  }
+  return `<div class="kv">
+      <span class="k">收件人</span><span>${esc(preview.to)} &lt;${esc(preview.to_email)}&gt;</span>
+      <span class="k">主题</span><span>${esc(preview.subject)}</span>
+      <span class="k">引用来源</span><span>${(preview.source_refs || []).map((r) => `<span class="tag">${esc(r)}</span>`).join(' ') || '无'}</span>
+    </div>
+    <div class="email-body">${esc(preview.body)}</div>`;
+}
+
+function doneCard(action) {
+  const card = document.createElement('div');
+  card.className = `pending-card done ${action.status === 'cancelled' ? 'cancelled' : ''}`;
+  card.innerHTML = `<div class="pending-title">${action.status === 'cancelled' ? '⛔ 已取消' : '✅ 已执行'}</div>
+    <div class="result"></div>${action.already ? '<div class="muted">（该操作此前已处理，本次为幂等返回）</div>' : ''}`;
+  card.querySelector('.result').append(bubble('assistant', action.text));
+  card.querySelector('.bubble').classList.remove('assistant');
+  return card;
+}
+
+function setIr(ir, model) {
+  app.lastIr = ir;
+  const chips = $('ir-chips');
+  chips.innerHTML = '';
+  if (!ir) { $('ir').textContent = '（发送消息后显示）'; return; }
+  const intent = document.createElement('span');
+  intent.className = 'tag kind'; intent.textContent = `intent: ${ir.intent}`;
+  chips.append(intent);
+  if (model) { const m = document.createElement('span'); m.className = 'tag'; m.textContent = `model: ${model}`; chips.append(m); }
+  $('ir').innerHTML = highlightJson(ir);
+}
+
+function highlightJson(json) {
+  return esc(JSON.stringify(json, null, 2))
+    .replace(/&quot;([^&]*?)&quot;:/g, '<span class="k">&quot;$1&quot;</span>:')
+    .replace(/: &quot;([^&]*?)&quot;/g, ': <span class="s">&quot;$1&quot;</span>')
+    .replace(/: (true|false|null|-?\d+\.?\d*)/g, ': <span class="n">$1</span>');
+}
+
+function renderExecList(state) {
+  const box = $('exec-list');
+  const rows = [];
+  for (const task of state.tasks) rows.push(`📐 待办 <code>${esc(task.id)}</code> ${esc(task.title)} · ${esc(fmt(task.due_at))} · ${esc(task.participants || '')} ${esc(task.location || '')}`);
+  for (const mail of state.email_drafts) rows.push(`📧 邮件 <code>${esc(mail.id)}</code> 致 ${esc(mail.to_email)} · ${esc(mail.subject)} · <b>${esc(mail.status)}</b>`);
+  box.innerHTML = rows.length ? rows.map((r) => `<div class="row">${r}</div>`).join('') : '<div class="muted">确认后才会出现待办 / 邮件记录</div>';
+}
+
+function renderMemories(state) {
+  const memories = state.memories || [];
+  $('mem-count').textContent = `${memories.filter((m) => m.status === 'active').length} 条有效 / ${memories.length} 条`;
+  const groups = new Map();
+  for (const memory of memories) {
+    if (!groups.has(memory.source_ref)) groups.set(memory.source_ref, []);
+    groups.get(memory.source_ref).push(memory);
+  }
+  const box = $('memories');
+  box.innerHTML = '';
+  if (!memories.length) { box.innerHTML = '<div class="empty">当前账号暂无记忆</div>'; return; }
+  for (const [sourceRef, items] of groups) {
+    const group = document.createElement('div');
+    group.className = 'memory-group';
+    const head = document.createElement('div');
+    head.className = 'memory-group-head';
+    head.innerHTML = `<span>来源 ${esc(items[0].source_type)} · <code>${esc(sourceRef)}</code> · ${items.length} 条</span>`;
+    if (items.some((m) => m.status === 'active')) {
+      const button = document.createElement('button');
+      button.className = 'btn small danger'; button.textContent = '撤销来源';
+      button.onclick = () => invalidateSource(sourceRef);
+      head.append(button);
+    }
+    group.append(head);
+    for (const memory of items) group.append(memoryItem(memory));
+    box.append(group);
+  }
+}
+
+function memoryItem(memory) {
+  const active = memory.status === 'active';
+  const expired = active && memory.expires_at && new Date(memory.expires_at) <= new Date();
+  const item = document.createElement('div');
+  item.className = `memory-item ${active && !expired ? '' : 'invalid'}`;
+  item.innerHTML = `<div class="memory-content">${esc(memory.content)}</div>`;
+  const meta = document.createElement('div');
+  meta.className = 'memory-meta';
+  const kind = document.createElement('span'); kind.className = 'tag kind'; kind.textContent = memory.kind;
+  const status = document.createElement('span');
+  status.className = `tag ${active && !expired ? 'ok' : 'bad'}`;
+  status.textContent = expired ? '已过期 · 不可召回'
+    : active ? '有效' : `已失效 · ${memory.invalid_reason}${memory.superseded_by ? ` → ${memory.superseded_by}` : ''}`;
+  meta.append(kind, status);
+  if (memory.topic) { const t = document.createElement('span'); t.className = 'tag topic'; t.textContent = memory.topic; meta.append(t); }
+  meta.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: `生效 ${fmt(memory.effective_at)}${memory.expires_at ? ` · 过期 ${fmt(memory.expires_at)}` : ''} · ${memory.permission_scope}` }));
+  if (active) {
+    const revoke = document.createElement('button');
+    revoke.className = 'btn link'; revoke.textContent = '撤销授权'; revoke.onclick = () => revokeMemory(memory.id);
+    meta.append(revoke);
+  }
+  item.append(meta);
+  return item;
+}
+
+function renderTraces(traces) {
+  const box = $('traces');
+  box.innerHTML = '';
+  if (!traces.length) { box.innerHTML = '<div class="empty">暂无 trace，发送一条消息试试</div>'; return; }
+  traces.forEach((trace, index) => {
+    const details = document.createElement('details');
+    details.className = 'trace';
+    if (index === 0) details.open = true;
+    const flow = trace.spans.map((s) => `<span class="step-chip ${s.status === 'error' ? 'error' : WRITE_STEPS.has(s.step) ? 'write' : ''}">${esc(s.step)}</span>`)
+      .join('<span class="muted">→</span>');
+    const rows = trace.spans.map((s) => `<tr class="${s.status}">
+        <td><code>${esc(s.step)}</code>${s.name ? ` <span class="muted">(${esc(s.name)})</span>` : ''}</td>
+        <td>${s.status === 'ok' ? '✅' : '❌'}</td>
+        <td>${s.latency_ms ?? '-'} ms</td>
+        <td class="muted">${esc(s.model || '-')}${s.prompt_version ? ` / ${esc(s.prompt_version)}` : ''}</td>
+        <td class="${s.status === 'error' ? 'err' : ''}">${esc(s.error || s.output_summary || '')}</td>
+      </tr>`).join('');
+    details.innerHTML = `<summary>
+        <span class="dot ${trace.status}"></span>
+        <span class="trace-id">${esc(trace.trace_id)}</span>
+        <span class="trace-summary">${esc(trace.summary || '（无输入摘要）')}</span>
+        <span class="trace-meta">${esc(fmt(trace.created_at))} · ${trace.spans.length} 步${trace.status === 'error' ? ' · 含失败步骤' : ''}</span>
+      </summary>
+      <div class="step-flow">${flow}</div>
+      <table class="spans"><thead><tr><th>步骤</th><th>状态</th><th>耗时</th><th>模型 / prompt</th><th>摘要</th></tr></thead><tbody>${rows}</tbody></table>`;
+    box.append(details);
+  });
+}
+
+// ---------- 操作 ----------
+function setBusy(busy) {
+  app.busy = busy;
+  $('send-btn').disabled = busy;
+  $('send-btn').textContent = busy ? '处理中…' : '发送';
+}
+
+async function send(text) {
+  const message = (text ?? $('input').value).trim();
+  if (!message || app.busy) return;
+  $('input').value = '';
+  app.lastAction = null;
+  setBusy(true);
+  const list = $('messages');
+  list.append(bubble('user', message));
+  list.append(bubble('assistant', '思考中…'));
+  list.scrollTop = list.scrollHeight;
+  try {
+    const response = await api('/api/chat', { method: 'POST', body: JSON.stringify({ session_id: app.session, account_id: app.account, message }) });
+    setIr(response.ir, response.model);
+    app.pending = response.pending_id
+      ? { id: response.pending_id, status: response.status, type: response.ir && response.ir.intent, ir: response.ir, options: response.options || [], preview: response.preview }
+      : null;
+    await loadState();
+  } catch (error) {
+    list.lastChild.remove();
+    list.append(bubble('assistant', `⚠️ ${error.message}`));
+    list.lastChild.classList.add('error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function chooseOption(pendingId, contactId) {
+  setBusy(true);
+  try {
+    const response = await api(`/api/pending/${pendingId}/option`, { method: 'POST', body: JSON.stringify({ contact_id: contactId, account_id: app.account }) });
+    setIr(response.ir);
+    await loadState();
+  } catch (error) { showError(error); } finally { setBusy(false); }
+}
+
+async function decide(pendingId, decision) {
+  const simulate = $('simulate-failure') ? $('simulate-failure').checked : false;
+  setBusy(true);
+  try {
+    const result = await api(`/api/pending/${pendingId}/confirm`, { method: 'POST', body: JSON.stringify({ decision, simulate_failure: simulate, account_id: app.account }) });
+    app.lastAction = { status: result.status, text: result.reply || (result.status === 'executed' ? '已执行。' : '已取消。'), already: result.already_executed || result.already_cancelled };
+    app.pending = null;
+    await loadState();
+  } catch (error) { showError(error); } finally { setBusy(false); }
+}
+
+async function recall() {
+  const query = $('recall-q').value.trim();
+  if (!query) return;
+  try {
+    const result = await api('/api/memories/recall', { method: 'POST', body: JSON.stringify({ account_id: app.account, query, session_id: app.session }) });
+    $('recall-result').innerHTML = `<div class="recall-title">召回「${esc(query)}」：<b>${result.length}</b> 条（仅有效 + 本账号 + 时效内）</div>` +
+      (result.length ? result.map((m) => `<div class="item">${esc(m.content)} <span class="muted">(${esc(m.kind)}${m.topic ? ' · ' + esc(m.topic) : ''} · ${esc(m.source_ref)})</span></div>`).join('') : '<div class="empty">无符合条件的有效记忆</div>');
+    await loadState();
+  } catch (error) { showError(error); }
+}
+
+async function invalidateSource(sourceRef) {
+  if (!confirm(`将撤销来源 ${sourceRef} 下所有有效记忆（status → invalid，reason=source_deleted），历史行保留。继续？`)) return;
+  try {
+    const result = await api('/api/sources/invalidate', { method: 'POST', body: JSON.stringify({ account_id: app.account, source_ref: sourceRef, reason: 'source_deleted', session_id: app.session }) });
+    alert(`已失效 ${result.invalidated} 条记忆`);
+    await loadState();
+  } catch (error) { showError(error); }
+}
+
+async function revokeMemory(memoryId) {
+  if (!confirm(`撤销记忆 ${memoryId} 的授权（reason=revoked）？`)) return;
+  try {
+    await api(`/api/memories/${memoryId}/revoke`, { method: 'POST', body: JSON.stringify({ account_id: app.account, session_id: app.session }) });
+    await loadState();
+  } catch (error) { showError(error); }
+}
+
+async function resetDemo() {
+  if (!confirm('确定重置为种子数据？任务 / 邮件 / 消息 / pending / trace 都会清空。')) return;
+  try {
+    await api('/api/demo/reset', { method: 'POST' });
+    app.lastAction = null; app.pending = null;
+    $('recall-result').innerHTML = ''; $('recall-q').value = '';
+    setIr(null);
+    await loadState();
+  } catch (error) { showError(error); }
+}
+
+// ---------- 分步演示：每点一次「下一步」只执行一个动作 ----------
+const demo = { active: false, index: 0, stuck: false, doneAt: 0 };
+
+// 需要某个状态的 pending 才能执行
+const needsPending = (status) => () => app.pending && app.pending.status === status;
+
+// 中途手动点了卡片按钮时，按真实 pending 状态把步骤序号对齐，避免报错
+function syncDemoIndex() {
+  const status = app.pending && app.pending.status;
+  if (status === 'needs_clarification') demo.index = 1;                                    // → 选择联系人
+  else if (status === 'needs_confirmation') demo.index = app.pending.type === 'draft_email' ? 4 : 2;  // → 对应的确认步
+}
+
+const DEMO_STEPS = [
+  { title: '场景 1 · 发送消息', note: '看点：IR 区出现 create_todo；因为有两个张伟，对话区弹出澄清卡片——此时尚未写入任何待办或记忆',
+    run: () => send('明天下午三点和张伟开项目会，在上地联想大厦') },
+  { title: '场景 1 · 选择联系人', note: '看点：卡片变为预览（标题 / 时间 / 参与人 / 地点），仍待确认',
+    canRun: needsPending('needs_clarification'), done: () => (app.state?.tasks || []).length > 0,
+    run: () => chooseOption(app.pending.id, app.pending.options[0].contact_id) },
+  { title: '场景 1 · 确认', note: '看点：待办、记忆各写入 1 条；Trace 追加 confirm → execute → memory_write',
+    canRun: needsPending('needs_confirmation'), done: () => (app.state?.tasks || []).length > 0,
+    run: () => decide(app.pending.id, 'confirm') },
+  { title: '场景 2 · 发送消息', note: '看点：沿用已选的张伟，直接出现邮件预览，不再澄清；正文含「改到 16:00」',
+    run: () => send('给张伟发邮件，说明天会议改到 4 点') },
+  { title: '场景 2 · 模拟发送失败并确认', note: '看点：Trace 出现红色 tool_call → tool_retry → execute，最终 sent',
+    canRun: needsPending('needs_confirmation'), done: () => (app.state?.email_drafts || []).length > 0,
+    run: () => { const box = $('simulate-failure'); if (box) box.checked = true; return decide(app.pending.id, 'confirm'); } },
+  { title: '场景 3 · 偏好纠正', note: '看点：记忆区新增「用户不吃辣」，旧「喜欢吃辣」变灰并标注 superseded_by',
+    run: () => send('以后我不吃辣') },
+  { title: '场景 3 · 召回「辣」', note: '看点：召回结果只有新偏好一条',
+    run: () => { $('recall-q').value = '辣'; return recall(); } },
+];
+
+async function startDemo() {
+  if (app.busy) return;
+  if (demo.active && Date.now() - demo.doneAt < 500) return;  // 刚执行完一步时忽略，防止双击最后一步误触「重新演示」
+  if (!confirm('将分步演示场景 1 → 2 → 3，每一步需要点「下一步」继续。开始前会重置为种子数据，继续？')) return;
+  setBusy(true);
+  try {
+    await api('/api/demo/reset', { method: 'POST' });
+    app.lastAction = null; app.pending = null;
+    $('recall-result').innerHTML = ''; $('recall-q').value = '';
+    setIr(null);
+    await loadState();
+    demo.active = true; demo.index = 0; demo.stuck = false; demo.doneAt = 0;
+  } catch (error) { showError(error); } finally { setBusy(false); }
+  renderDemoBar();
+}
+
+function endDemo() {
+  demo.active = false; demo.index = 0; demo.stuck = false;
+  renderDemoBar();
+}
+
+async function nextDemoStep() {
+  if (app.busy || !demo.active) return;
+  if (Date.now() - demo.doneAt < 500) return;               // 冷却：防止双击连跳两步
+  const step = DEMO_STEPS[demo.index];
+  if (!step) { renderDemoBar(); return; }
+  if (step.canRun && !step.canRun()) {
+    syncDemoIndex();
+    if (DEMO_STEPS[demo.index] !== step) return nextDemoStep();                  // 已对齐到别的步骤 → 重新判断
+    if (step.done && step.done()) { demo.index += 1; return nextDemoStep(); }    // 效果已达成 → 跳过
+    demo.stuck = true; demo.doneAt = 0; renderDemoBar(); return;                // 真无操作 → 控制条给出口
+  }
+  demo.stuck = false;
+  renderDemoBar(true);
+  try { await step.run(); demo.index += 1; } catch (error) { showError(error); }
+  demo.doneAt = Date.now();
+  renderDemoBar();
+}
+
+function renderDemoBar(running = false) {
+  const bar = $('demo-bar');
+  bar.hidden = !demo.active;
+  $('demo-btn').textContent = demo.active ? '⏹ 结束演示' : '▶ 分步演示';
+  if (!demo.active) { bar.innerHTML = ''; return; }
+  const step = DEMO_STEPS[demo.index];
+  if (!step) {
+    bar.innerHTML = `<div class="pending-title">✅ 演示完成</div>
+      <div class="muted">三个场景已执行完毕，可展开下方 Trace 查看每一步记录。</div>
+      <div class="option-row"><button class="btn primary" id="demo-restart">↻ 重新演示</button><button class="btn" id="demo-close">关闭</button></div>`;
+    $('demo-restart').onclick = startDemo;
+    $('demo-close').onclick = endDemo;
+    return;
+  }
+  if (demo.stuck) {
+    bar.innerHTML = `<div class="pending-title">⚠️ 第 ${demo.index + 1}/${DEMO_STEPS.length} 步「${esc(step.title)}」没有可执行的操作</div>
+      <div class="muted">这一步需要一个待处理的操作，但它可能已被取消。可点「↻ 重新演示」从头开始。</div>
+      <div class="option-row"><button class="btn primary" id="demo-restart">↻ 重新演示</button><button class="btn" id="demo-stop">⏹ 结束演示</button></div>`;
+    $('demo-restart').onclick = startDemo;
+    $('demo-stop').onclick = endDemo;
+    return;
+  }
+  bar.innerHTML = `<div class="pending-title">🎬 分步演示 · 第 ${demo.index + 1}/${DEMO_STEPS.length} 步：${esc(step.title)}</div>
+    <div class="muted">${esc(step.note)}</div>
+    <div class="option-row"><button class="btn primary" id="demo-next" ${running ? 'disabled' : ''}>▶ 下一步</button>
+    <button class="btn" id="demo-stop">⏹ 结束演示</button></div>`;
+  $('demo-next').onclick = nextDemoStep;
+  $('demo-stop').onclick = endDemo;
+}
+
+async function exportTraces(event) {
+  event.preventDefault();
+  try {
+    const data = await api(`/api/traces?account_id=${encodeURIComponent(app.account)}&limit=200`);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    link.download = `traces_${app.account}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  } catch (error) { showError(error); }
+}
+
+function showError(error) {
+  const list = $('messages');
+  list.append(bubble('assistant', `⚠️ ${error.message}`));
+  list.lastChild.classList.add('error');
+  list.scrollTop = list.scrollHeight;
+}
+
+// ---------- 事件绑定 ----------
+$('chat-form').addEventListener('submit', (event) => { event.preventDefault(); send(); });
+$('recall-form').addEventListener('submit', (event) => { event.preventDefault(); recall(); });
+document.querySelectorAll('.quick .btn').forEach((button) => button.addEventListener('click', () => send(button.dataset.q)));
+$('account').addEventListener('change', () => { app.lastAction = null; app.pending = null; loadState().catch(showError); });
+$('session').addEventListener('change', () => { app.lastAction = null; app.pending = null; loadState().catch(showError); });
+$('reset-btn').addEventListener('click', resetDemo);
+$('demo-btn').addEventListener('click', () => (demo.active ? endDemo() : startDemo()));
+$('export-btn').addEventListener('click', exportTraces);
+
+api('/api/llm-status').then((status) => {
+  const badge = $('mode');
+  badge.textContent = status.available ? `LLM: ${status.model}` : '规则兜底（未配置 LLM）';
+  badge.classList.toggle('llm', status.available);
+}).catch(() => {});
+loadState().catch(showError);
+</script>
+</body>
+</html>

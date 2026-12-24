@@ -1,0 +1,10 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 运行时数据（数据库、日志，由程序自动生成）
+data/*.db
+data/*.log
+
+# 环境变量与密钥
+.env
